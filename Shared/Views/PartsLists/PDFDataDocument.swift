@@ -33,7 +33,7 @@ struct PDFDataDocument: FileDocument {
     /// Shared with `fileWrapper(configuration:)`: `FileDocumentWriteConfiguration` has no
     /// public initializer, so tests exercise this overload directly.
     func fileWrapper() -> FileWrapper {
-        FileWrapper(regularFileContents: data)
+        FileWrapper(regularFileWithContents: data)
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
