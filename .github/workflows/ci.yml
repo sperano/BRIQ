@@ -9,8 +9,68 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+# Job names are stable on purpose: branch protection requires them as checks by name.
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    # SwiftLint loads libsourcekitdInProc.so from the Swift toolchain at run time.
+    container: swift:6.0
+    env:
+      # Pinned to the releases the configs were written against (see .swiftformat and
+      # .swiftlint.yml); bump the version and its checksum together.
+      SWIFTFORMAT_VERSION: 0.64.5
+      SWIFTFORMAT_SHA256: 56c50d955903cfedbe28996a70e7551a873cdb6dfa5e416d9332925c455ab365
+      SWIFTLINT_VERSION: 0.65.1
+      SWIFTLINT_SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install make, curl and unzip
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends make curl unzip ca-certificates
+
+      - name: Install SwiftFormat and SwiftLint
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o swiftformat.zip \
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat_linux.zip"
+          curl -fsSL -o swiftlint.zip \
+            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/swiftlint_linux_amd64.zip"
+          echo "$SWIFTFORMAT_SHA256  swiftformat.zip" | sha256sum -c -
+          echo "$SWIFTLINT_SHA256  swiftlint.zip" | sha256sum -c -
+          unzip -q swiftformat.zip swiftformat_linux
+          unzip -q swiftlint.zip swiftlint
+          install -m 0755 swiftformat_linux /usr/local/bin/swiftformat
+          install -m 0755 swiftlint /usr/local/bin/swiftlint
+          swiftformat --version
+          swiftlint version
+
+      - name: Lint
+        run: make lint
+
+  briqkit-tests:
+    name: BRIQKit tests
+    runs-on: ubuntu-latest
+    container: swift:6.0
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install make
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends make
+
+      - name: Test with coverage
+        run: make coverage
+
   macos:
+    name: macOS build and tests
     runs-on: macos-26
 
     steps:
@@ -30,6 +90,7 @@ jobs:
             test
 
   ios:
+    name: iOS build
     runs-on: macos-26
 
     steps:
@@ -47,14 +108,3 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
-
-  briqkit-linux:
-    runs-on: ubuntu-latest
-    container: swift:6.0
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build and test BRIQKit (Linux)
-        run: swift test --package-path BRIQKit
