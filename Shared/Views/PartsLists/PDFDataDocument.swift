@@ -20,7 +20,9 @@ struct PDFDataDocument: FileDocument {
     /// Shared with `init(configuration:)`: `FileDocumentReadConfiguration` has no public
     /// initializer, so tests exercise this overload with a plain `FileWrapper` instead.
     init(fileWrapper: FileWrapper) throws {
-        guard let data = fileWrapper.regularFileContents else {
+        // Apple's `regularFileContents` raises an Objective-C exception, rather than returning
+        // nil, on a wrapper that is not a regular file: check the kind first.
+        guard fileWrapper.isRegularFile, let data = fileWrapper.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
         self.data = data
